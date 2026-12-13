@@ -314,7 +314,12 @@ mod tests {
     }
 
     fn pass_area(pass: &PassBuffers) -> f32 {
-        pass.indices.chunks_exact(3).map(|t| triangle_area(pass, t)).sum()
+        pass.indices
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|t| triangle_area(pass, t))
+            .sum()
     }
 
     fn quad_positions(pass: &PassBuffers, q: usize) -> [Vec3; 4] {
@@ -391,7 +396,7 @@ mod tests {
             assert_eq!(pass.colors.len(), pass.quad_count * 4);
             assert_eq!(pass.uvs.len(), pass.quad_count * 4);
             assert_eq!(pass.indices.len(), pass.quad_count * 6);
-            for t in pass.indices.chunks_exact(3) {
+            for t in pass.indices.as_chunks::<3>().0 {
                 let p0 = Vec3::from_array(pass.positions[t[0] as usize]);
                 let p1 = Vec3::from_array(pass.positions[t[1] as usize]);
                 let p2 = Vec3::from_array(pass.positions[t[2] as usize]);
@@ -500,7 +505,13 @@ mod tests {
 
         let mesh = assert_mesher_invariants(&padded, &reg);
         // base_v is always a multiple of 4; flipped quads start at base_v + 1.
-        let any_flip = mesh.opaque.indices.chunks_exact(6).any(|t| t[0] % 4 == 1);
+        let any_flip = mesh
+            .opaque
+            .indices
+            .as_chunks::<6>()
+            .0
+            .iter()
+            .any(|t| t[0] % 4 == 1);
         assert!(any_flip, "expected at least one flipped-diagonal quad");
     }
 
