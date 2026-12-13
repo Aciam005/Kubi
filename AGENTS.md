@@ -1,4 +1,4 @@
-# AGENT.md — Kubi AI Coding Guardrails & Repository Guide
+# AGENTS.md — Kubi AI Coding Guardrails & Repository Guide
 
 **Kubi** is a performant, cheerful multiplayer `25 cm` (`0.25 m`) uniform-voxel sandbox built in **Rust (Edition 2024, `1.100+`, MSRV `1.97`) + Bevy `0.20.1`**, with **Lightyear `0.31`** UDP + `Netcode` (`M1b+`), **server-only `redb 5`** persistence (`M1c+`), and **server-only `avian3d 0.8`** rigid-body collapse (`M4+`).
 
@@ -14,14 +14,14 @@
 | Plan | Status |
 | --- | --- |
 | **01** — Workspace Scaffold, Fast Cargo Profiles & Headless Crate Boundaries | ✅ **Complete (2026-12-13)** — all gates green: `cargo check --workspace --all-targets`, `cargo test --workspace`, `cargo test -p kubi_client --no-default-features`, `cargo run -p kubi_server -- --once`, and all `4` `cargo tree` isolation audits. Host: Windows (`win32`), rustc `1.100.1`; Linux system-dep step (Plan 01 Step 1.1) not applicable. |
-| **02** — Coordinate System & Data-Driven Material Registry | ⏳ Next |
-| **03** — Palette Chunks, Versioned LZ4 Codec & Noise Worldgen | Pending |
+| **02** — Coordinate System & Data-Driven Material Registry | ✅ **Complete (2026-12-13)** — both gates green: `cargo test -p kubi_core` (`7/7`, Test Suite #1) and `cargo check --workspace --all-targets`. Deviation: `assets/materials.ron` uses RON tuple syntax `(…)` for `albedo`/`emissive` because ron `0.12.3` rejects `[…]` for serde fixed-size arrays (`ExpectedStructLike`). |
+| **03** — Palette Chunks, Versioned LZ4 Codec & Noise Worldgen | ⏳ Next |
 | **04** — `34³` 2-Pass Greedy Mesher | Pending |
 | **05** — Voxel DDA Raycast & 3-Phase Swept-AABB Character Physics | Pending |
 | **06** — Headless `ClientVoxelWorld` & Async Chunk Renderer | Pending |
 | **07** — Single-Process Playable Sandbox Preview, Controls & HUD | Pending |
 
-**Expected transient warnings:** `kubi_core` emits unused-dependency warnings for `bevy_math`, `fastnoise-lite`, `lz4_flex`, `postcard`, and `ron`. These are intentional scaffold dependencies consumed by Plans 02–03 — do **not** delete them from `crates/kubi_core/Cargo.toml`. They must disappear naturally once Plans 02–03 land, before the Plan 07 `clippy -D warnings` gate.
+**Expected transient warnings:** `kubi_core` emits unused-dependency warnings for `fastnoise-lite` and `lz4_flex`. These are intentional scaffold dependencies consumed by Plan 03 — do **not** delete them from `crates/kubi_core/Cargo.toml`. They must disappear naturally once Plan 03 lands, before the Plan 07 `clippy -D warnings` gate. (`bevy_math`, `postcard`, `ron`, and `serde` were consumed by Plan 02.)
 
 ---
 
@@ -85,6 +85,7 @@
 | **Cargo Features** | `bevy = { features = ["bevy_transform", ...] }`, default `lightyear` or default `avian3d` | `"bevy_transform"` is **not** a feature flag in `bevy 0.20.1` (omit it); `avian3d = { version = "0.8", default-features = false, features = ["3d", "parry-f32", "parallel"] }`; explicit `lightyear = { version = "0.31", default-features = false, ... }` per `docs/ARCHITECTURE.md` §11 |
 | **`postcard`** | `postcard = "1"` without `use-std` (`to_allocvec` missing) | `postcard = { version = "1.2", default-features = false, features = ["use-std"] }` |
 | **Serde on `ChunkVoxels`** | `#[derive(Serialize, Deserialize)]` on `Box<[T; 32_768]>` (`serde` stops at `[T; 32]`) | Serialize via a private `ChunkVoxelsWire` DTO using `Vec<u8>` / `Vec<VoxelId>` with length & palette-bounds checks on decode |
+| **RON Fixed-Size Array Fields** | `albedo: [0.0, 0.0, 0.0, 0.0]` (serde's `deserialize_tuple` requires `(` in ron `0.12.3`; fails with `ExpectedStructLike`) | `albedo: (0.0, 0.0, 0.0, 0.0)` RON tuple syntax for `[f32; N]` fields |
 | **Ambient Lighting** | `commands.insert_resource(AmbientLight { ... })` (`AmbientLight` is a `Camera` component) | `commands.insert_resource(GlobalAmbientLight { color, brightness, affects_lightmapped_meshes: true })` |
 | **Sun Shadows** | `DirectionalLight { shadows_enabled: true, ..default() }` | `DirectionalLight { shadow_maps_enabled: true, ..default() }` |
 | **Translucent PBR** | `StandardMaterial { alpha_mode: AlphaMode::Blend, depth_write_enabled: false, ..default() }` | `StandardMaterial { alpha_mode: AlphaMode::Blend, cull_mode: None, ..default() }` (`AlphaMode::Blend` disables depth writes automatically) |
