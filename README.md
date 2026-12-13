@@ -2,29 +2,29 @@
 
 A performant and cheerful Voxel game. Multiplayer ready to play with friends!
 
-> **Architecture Blueprint:** See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the complete engine specification, system diagrams, binary formats, and Milestone 1–6 roadmap.
+> **Architecture Blueprint:** See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the complete engine specification, system diagrams, automated testing guardrails, and Milestone `1a–6` roadmap.
 
 ---
 
 ## Design Pillars & Inspirations
 
-Kubi blends three complementary voxel experiences into a cohesive Rust + Bevy codebase built for playing together with friends:
+Kubi blends three complementary voxel experiences into a clean, vibe-coding-friendly Rust + Bevy codebase built for playing together with friends:
 
-- **Minecraft:** Horizontally infinite procedural worlds, instant visual legibility, and frictionless drop-in multiplayer.
-- **Vintage Story:** Data-driven material depth, sunlit atmospheric vistas, genuinely dark caves lit by warm colored light, and tangible craftability.
-- **Teardown:** Uniform **25 cm** (`0.25 m`) fine-scale voxels everywhere, crisp stylized PBR surfaces, bounded structural collapse, and physical tumbling voxel debris.
+- **Minecraft:** Horizontally infinite procedural worlds, instant visual legibility, and effortless drop-in UDP multiplayer starting in Milestone `1c`.
+- **Vintage Story:** Data-driven material depth, sunlit atmospheric vistas, genuinely dark caves lit by warm clustered `PointLight`s, and tangible craftability.
+- **Teardown:** Uniform **25 cm** (`0.25 m`) fine-scale voxels everywhere, crisp stylized PBR surfaces, bounded structural collapse, and physical tumbling voxel debris that settles back into the world.
 
 ---
 
 ## Key Technical Specifications
 
-- **Engine & Language:** Rust (Edition 2024) + **Bevy `0.20`**
-- **Voxel Grid:** Uniform **25 cm** (`4` voxels/m, `64` voxels/m³) in **`32³` chunks** (`8 m × 8 m × 8 m`), horizontally infinite with `256–512 m` vertical bounds and binary LOD clipmaps (`25 cm → 8 m`)
-- **Chunk & Material Model:** Bit-packed palette chunks (`0/1/2/4/8/16`-bit over `u64` words), data-driven `MaterialRegistry` (RON, server-synced), and sparse per-chunk side-maps (`ChunkExtras`) for damage, scorch, and fluid levels
-- **Rendering & Lighting:** Rasterized `34³` binary greedy meshing with separate Opaque and Translucent passes, stylized PBR voxel shading, Bevy dynamic sun + `Atmosphere` sky, 25 cm baked corner AO, and a coarse `50 cm` (`16³`) async RGB + Sky voxel light grid
-- **Hybrid Physics:** Deterministic swept-AABB voxel-grid character controller (shared between server and predicted client) paired with **`avian3d` `0.8`** dynamic voxel rigid bodies, lazy greedy-box static terrain colliders, and a bounded local detachment solver
-- **Multiplayer Architecture:** Full loopback client/server from day one via **`lightyear` `0.31`** over `CrossbeamIo` (`RawClient`/`RawServer`), targeting **2–16 friends** (host-and-play listen server + standalone headless dedicated server) with server-authoritative LZ4 chunk streaming
-- **Persistence:** Pure-Rust Anvil-style binary region files (`r.<rx>.<rz>.kreg`) with `4096`-byte sectors, double-buffered crash-safe headers, and per-chunk CRC32 integrity
+- **Engine & Language:** Rust (Edition 2024, `1.100+`) + **Bevy `0.20`** (with day-one `[profile.dev.package."*"] opt-level = 3` dev optimization profile)
+- **Voxel Grid:** Uniform **25 cm** (`4` voxels/m, `64` voxels/m³) in **`32³` chunks** (`8 m × 8 m × 8 m`), horizontally infinite with `256–512 m` vertical bounds and skirted client-generated binary LOD rings (`25 cm → 4 m`)
+- **Chunk & Material Model:** Zero-bit-twiddling `ChunkVoxels` (`Uniform` / `Palette8` / `Direct16`) + `lz4_flex`, data-driven `MaterialRegistry` (RON, server-synced), and sparse per-chunk side-maps (`ChunkExtras`) for damage, scorch, and fluid levels
+- **Rendering & Lighting:** Readable `34³` 2D-slice greedy meshing (`Opaque`, `AlphaToCoverage` glass/ice, `Blend` water), standard Bevy vertex layout + fragment-only `.wesl` PBR `ExtendedMaterial`, Bevy `Atmosphere` + `CSM`, `25 cm` opaque-only corner AO, clustered colored `PointLight`s + baked `50 cm` cave Sky Occlusion (`wall_mask` prevents `25 cm` leaks)
+- **Hybrid Physics:** Deterministic 3-phase swept-AABB voxel-grid character controller (shared in `kubi_core`) paired with **server-only `avian3d` `0.8`** dynamic voxel rigid bodies, lazy compound static terrain colliders, lock-step multi-source detachment BFS, and sleep-to-revoxelize settling
+- **Multiplayer Architecture:** Unified **`lightyear` `0.31`** **UDP + `Netcode`** from Milestone `1c` (`127.0.0.1:0` loopback singleplayer + `--host` / `--connect` friend multiplayer targeting **2–16 friends**), credit-windowed LZ4 chunk streaming, and `CrossbeamIo` for deterministic headless tests
+- **Persistence:** Pure-Rust ACID embedded database via **`redb` `4.1`** (`world.redb`, zero C/SQLite dependencies, single-`fsync` batched chunk transactions)
 
 ---
 
@@ -32,16 +32,16 @@ Kubi blends three complementary voxel experiences into a cohesive Rust + Bevy co
 
 | Crate | Purpose |
 | --- | --- |
-| `kubi_voxel` | Pure-Rust voxel math, palette chunks, LZ4 `ChunkCodec`, noise worldgen, greedy mesher, DDA raycast, character collision |
-| `kubi_storage` | Pure-Rust `WorldStorage` trait and crash-safe double-buffered binary region files (`KUBIREG1`) |
-| `kubi_protocol` | Shared headless Lightyear `0.31` channels, chunk/delta/manifest messages, inputs, and replicated components |
-| `kubi_server` | Headless authoritative simulation (`MinimalPlugins`, zero GPU/window deps), chunk streaming, validation, persistence |
-| `kubi_client` | `KubiClientCorePlugin` (state & client prediction) + `KubiClientRenderPlugin` (async meshing, Bevy 3D renderer, HUD) |
-| `kubi_app` | `kubi` (loopback client + background server thread) and `kubi_server` (standalone dedicated server binary) |
+| `kubi_core` | Headless shared kernel: coordinates, `ChunkVoxels`, `MaterialRegistry`, `fastnoise-lite` worldgen, 2D-slice greedy mesher, DDA raycast, 3-phase swept-AABB collision, `redb` `WorldStorage`, and Lightyear `0.31` protocol types |
+| `kubi_server` | Headless authoritative `KubiServerPlugin` (`MinimalPlugins`, zero GPU/window deps): credit-windowed chunk streaming, edit validation, batched `redb` saves, and server-only `avian3d` physics (`M4+`) |
+| `kubi_client` | `KubiClientCorePlugin` (prediction & state) + `KubiClientRenderPlugin` (async meshing, Bevy 3D renderer, clustered lights, HUD), plus `kubi` (local/listen/join) and `kubi_server` (dedicated headless) binaries |
 
 ---
 
 ## Project Status
 
-- **Current Phase:** Architecture blueprint finalized (`docs/ARCHITECTURE.md`)
-- **Next Up — Milestone 1:** Scaffold Cargo workspace and build the full headless-isolated Lightyear loopback vertical slice (worldgen, 25 cm binary greedy meshing, opaque + translucent passes, DDA voxel editing, swept-AABB movement, and region persistence).
+- **Current Phase:** Vibe-coding-optimized architecture blueprint finalized (`docs/ARCHITECTURE.md`)
+- **Next Up — Milestone `1a → 1b → 1c`:**
+  - **M1a:** Scaffold the 3-crate workspace and build the visual `25 cm` voxel sandbox kernel (readable greedy meshing, opaque/dithered/water passes, DDA raycast, 3-phase swept-AABB movement, and headless invariant tests).
+  - **M1b:** Wire batched crash-safe `redb` world persistence.
+  - **M1c:** Connect `kubi_server` and `kubi_client` over Lightyear `0.31` UDP + `Netcode` for local play and LAN/internet friend multiplayer.
