@@ -1,5 +1,7 @@
+pub mod chunk;
 pub mod coords;
 pub mod materials;
+pub mod worldgen;
 
 use bevy_app::prelude::*;
 
