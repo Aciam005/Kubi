@@ -1,0 +1,17 @@
+[package]
+name = "kubi_core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+bevy_app.workspace = true
+bevy_ecs.workspace = true
+bevy_math.workspace = true
+bevy_reflect.workspace = true
+fastnoise-lite.workspace = true
+lz4_flex.workspace = true
+postcard.workspace = true
+ron.workspace = true
+serde.workspace = true

@@ -1,0 +1,19 @@
+use bevy_app::prelude::*;
+
+pub struct KubiCorePlugin;
+
+impl Plugin for KubiCorePlugin {
+    fn build(&self, _app: &mut App) {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn core_plugin_builds_headless() {
+        let mut app = App::new();
+        app.add_plugins(KubiCorePlugin);
+        app.update();
+    }
+}
