@@ -1,0 +1,109 @@
+# AGENT.md — Kubi AI Coding Guardrails & Repository Guide
+
+**Kubi** is a performant, cheerful multiplayer `25 cm` (`0.25 m`) uniform-voxel sandbox built in **Rust (Edition 2024, `1.100+`, MSRV `1.97`) + Bevy `0.20.1`**, with **Lightyear `0.31`** UDP + `Netcode` (`M1b+`), **server-only `redb 5`** persistence (`M1c+`), and **server-only `avian3d 0.8`** rigid-body collapse (`M4+`).
+
+## Canonical Documents
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Complete engine blueprint, subsystem specifications, data models, networking protocol, and `M1a–M6` roadmap.
+- [docs/M1A_PLANS.md](docs/M1A_PLANS.md) — 7 sequential, verification-gated execution plans for Milestone `M1a` (Visual Voxel Sandbox Kernel — zero networking).
+
+---
+
+## 1. Agent Operating Workflow (Mandatory)
+
+1. **Read before editing:** Read the relevant section of `docs/ARCHITECTURE.md` and the active milestone plan file (e.g. `docs/M1A_PLANS.md`) before writing code.
+2. **Execute one plan / vertical slice at a time:** Do not move to the next plan or step until `cargo check`, `cargo test`, and crate-boundary checks all exit with code `0`.
+3. **Never weaken tests:** Never delete, comment out, relax tolerances on, or `#[ignore]` a failing test assertion to make `cargo test` green. Fix the implementation bug.
+4. **Verify crate source locally before guessing APIs:** `lightyear 0.31` docs failed to build on `docs.rs` and LLM pretraining skews toward Bevy `0.14–0.18`. Whenever unsure of a trait, type, or module path, run `cargo fetch` and inspect `~/.cargo/registry/src/*/` directly.
+5. **Respect milestone boundaries:** Never pull future-milestone dependencies early. Keep `M1a` free of `lightyear`, `redb`, `avian3d`, and `.wesl` shaders (`lightyear` enters in `M1b`, `redb` in `M1c`, `.wesl` PBR in `M2`, and `avian3d` in `M4`).
+
+---
+
+## 2. 3-Crate Workspace & Compile-Time Isolation Rules
+
+| Crate | Purpose & Allowed Stack | Strictly Forbidden |
+| --- | --- | --- |
+| `crates/kubi_core` | Shared headless kernel & protocol (`coords`, `materials`, `chunk`, `worldgen`, `mesher`, `raycast`, `collision`, and `M1b+` `protocol`). Uses `bevy_math`, `bevy_ecs`, `bevy_app`, `bevy_reflect`, `fastnoise-lite`, `serde`, `ron`, `postcard`, `lz4_flex` (`lightyear` core/prediction/input in `M1b+`). | `bevy` umbrella crate, `bevy_render`, `bevy_winit`, `bevy_pbr`, `bevy_audio`, `bevy_ui`, `avian3d`, `redb`, `kubi_server`, `kubi_client`, **and standalone `glam`** (always import `Vec2, Vec3, Vec4, IVec3, UVec3, Quat` from `bevy_math` so `glam` versions never conflict). |
+| `crates/kubi_server` | Headless `KubiServerPlugin` + standalone `kubi_server` binary (`MinimalPlugins` + `ScheduleRunnerPlugin::run_loop(Duration::from_millis(4))` + `LogPlugin` + `TransformPlugin` + `StatesPlugin`). Owns `redb 5` (`M1c+`) and `avian3d 0.8` (`default-features = false`, `M4+`). | `bevy_render`, `bevy_winit`, `bevy_pbr`, `bevy_audio`, `bevy_ui`, `kubi_client`. |
+| `crates/kubi_client` | `KubiClientCorePlugin` (headless-testable under `--no-default-features`) + `#[cfg(feature = "render")] KubiClientRenderPlugin` (`render = ["bevy/3d", "bevy/ui"]`) + `kubi` binary (`required-features = ["render"]`). | `kubi_server`, `redb`, `avian3d` (and zero `bevy_render`, `bevy_winit`, or `bevy_pbr` when compiled with `--no-default-features`). |
+
+- **Mandatory Cargo Dev Profile:** Root `Cargo.toml` must always retain `[profile.dev] opt-level = 1` and `[profile.dev.package."*"] opt-level = 3`. Unoptimized `25 cm` worldgen and greedy meshing run below `5 FPS`.
+- **Build both binaries together (`M1b+`):** Because `kubi` launches sibling executable `kubi_server` as an OS child process even in singleplayer, always run `cargo build --workspace` before `cargo run -p kubi_client --bin kubi`.
+
+---
+
+## 3. Non-Negotiable Engine Invariants
+
+### 3.1 Coordinates & `25 cm` Scale (`kubi_core::coords`)
+- Uniform grid: `VOXEL_SIZE_METERS = 0.25` (`4` voxels/m), `CHUNK_SIZE = 32` (`8.0 m` chunks, `32,768` voxels/chunk), and `1:1` world-meter transforms (`Transform.translation == WorldPos`).
+- Always use `floor()`, `div_euclid`, and `rem_euclid`. **Never** use `/`, `%`, or `as i32` float truncation on coordinates.
+- Linear chunk indexing (`((x << 10) | (z << 5) | y)`) is X-major, Z-middle, Y-contiguous (`stride = 1`). Never replace `debug_assert!` bounds checks in `local_index` / `index_to_local` with silent bit-masks.
+
+### 3.2 Heap-Direct Allocation & Zero-Entity Rule
+- `ChunkVoxels::Uniform` allocates **0 heap bytes** (`ChunkSkyLight::Uniform` in `M3` likewise allocates 0 heap bytes).
+- **Never** allocate `32 KB`–`78 KB` arrays (`[u8; 32_768]`, `[VoxelId; 32_768]`, `[VoxelId; 39_304]`) via `Box::new([fill; LEN])` (allocates on the stack first in debug builds). Always allocate directly on the heap via `vec![fill; LEN].into_boxed_slice().try_into().unwrap()`.
+- Any chunk pass (`opaque` or `translucent`) producing `0` quads spawns **zero** Bevy ECS entities, and despawns any prior entity when carved empty.
+
+### 3.3 2-Pass Greedy Meshing & Border Rules (`kubi_core::mesher` & `kubi_client`)
+- **Neighbor-readiness gate:** Never schedule a chunk for meshing until all `6` cardinal neighbors exist in `ClientVoxelWorld` (treat `cy < min_cy` as opaque bedrock and `cy >= max_cy` as empty sky).
+- **Fast early-out:** Skip meshing immediately when center is `Uniform(AIR)` or when center + all `6` cardinal neighbors are `Uniform(Opaque)`.
+- **Border dirty propagation:** Editing any chunk border voxel (`x, y, z ∈ {0, 31}`) must mark all loaded chunks touching that voxel's `3×3×3` corner neighborhood dirty (up to `8` chunks including self) so `25 cm` corner AO never leaves boundary seams.
+- **2-pass culling truth table:** `Opaque` emits against non-`Opaque`; `Translucent` emits only against `Empty` or `Translucent` with `self.id < neighbor.id` (**zero** translucent faces against `Opaque` neighbors to prevent Z-fighting).
+- **AO & vertex attributes:** Only `Opacity::Opaque` neighbors cast corner AO; never multiply vertex alpha (`albedo[3]`) by AO shade; keep standard Bevy vertex attributes (`POSITION`, `NORMAL`, `COLOR`, `UV_0`).
+
+### 3.4 Character Physics (`kubi_core::collision`)
+- Canonical `center`-based AABB: `PLAYER_HALF_EXTENTS = Vec3::new(0.35, 0.90, 0.35)`, `PLAYER_EYE_HEIGHT = 1.62` above feet, `STEP_HEIGHT = 0.52`, `EDIT_REACH_METERS = 5.0`.
+- Unloaded chunks resolve as **solid** in collision queries, and an unloaded center chunk freezes velocity and gravity.
+
+### 3.5 Codec, Tombstones & Deterministic Hashing
+- `ChunkData.modified` stays `true` even after `compact()` collapses a mined chunk to `Uniform(VoxelId::AIR)` so emptied chunks persist as tombstones.
+- `ChunkCodec::encode` always prepends plaintext `CHUNK_CODEC_V1 = 1` before `lz4_flex::compress_prepend_size(&postcard_bytes)` (`M5` introduces `CHUNK_CODEC_V2` with `ChunkExtras`).
+- `MaterialRegistry::manifest_hash()` must use a deterministic algorithm (64-bit FNV-1a over canonical bytes), **never** `std::collections::hash_map::DefaultHasher`.
+
+---
+
+## 4. Verified Bevy `0.20.1` / Lightyear `0.31` / Crate Cheat Sheet
+
+| Subsystem | Forbidden Legacy / Broken Pattern | Verified Working API / Config |
+| --- | --- | --- |
+| **Cargo Features** | `bevy = { features = ["bevy_transform", ...] }`, default `lightyear` or default `avian3d` | `"bevy_transform"` is **not** a feature flag in `bevy 0.20.1` (omit it); `avian3d = { version = "0.8", default-features = false, features = ["3d", "parry-f32", "parallel"] }`; explicit `lightyear = { version = "0.31", default-features = false, ... }` per `docs/ARCHITECTURE.md` §11 |
+| **`postcard`** | `postcard = "1"` without `use-std` (`to_allocvec` missing) | `postcard = { version = "1.2", default-features = false, features = ["use-std"] }` |
+| **Serde on `ChunkVoxels`** | `#[derive(Serialize, Deserialize)]` on `Box<[T; 32_768]>` (`serde` stops at `[T; 32]`) | Serialize via a private `ChunkVoxelsWire` DTO using `Vec<u8>` / `Vec<VoxelId>` with length & palette-bounds checks on decode |
+| **Ambient Lighting** | `commands.insert_resource(AmbientLight { ... })` (`AmbientLight` is a `Camera` component) | `commands.insert_resource(GlobalAmbientLight { color, brightness, affects_lightmapped_meshes: true })` |
+| **Sun Shadows** | `DirectionalLight { shadows_enabled: true, ..default() }` | `DirectionalLight { shadow_maps_enabled: true, ..default() }` |
+| **Translucent PBR** | `StandardMaterial { alpha_mode: AlphaMode::Blend, depth_write_enabled: false, ..default() }` | `StandardMaterial { alpha_mode: AlphaMode::Blend, cull_mode: None, ..default() }` (`AlphaMode::Blend` disables depth writes automatically) |
+| **Wireframe Gizmo** | `gizmos.cuboid(transform, color)` | `gizmos.cube(transform, color)` |
+| **UI Font Size** | `TextFont { font_size: 15.0, ..default() }` | `TextFont::from_font_size(bevy::text::FontSize::Px(15.0))` |
+| **Cursor Grab** | `window.cursor.grab_mode` or `window.cursor_options` | `Query<&mut CursorOptions, With<PrimaryWindow>>` (`bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow}`) |
+| **Input & App Events** | `EventReader<MouseMotion>` / `EventWriter<AppExit>` | `Res<AccumulatedMouseMotion>`, `Res<AccumulatedMouseScroll>`, and `MessageReader<T>` / `MessageWriter<T>` (Lightyear: `MessageReceiver<T>` / `MessageSender<T>`) |
+| **Mesh Spawning** | `PbrBundle { mesh, material, transform, .. }` | `(Mesh3d(mesh), MeshMaterial3d(mat), Transform::from_translation(pos))` |
+| **Observers** | `trigger: Trigger<OnAdd, T>` | `trigger: On<Add<T>>` (`trigger.entity`) |
+| **`.wesl` Shaders (`M2+`)** | `.wgsl` `#import` / `#ifdef` | `.wesl` with `import ...;` and `@if(PREPASS_PIPELINE) { ... } @else { ... }` |
+| **Lightyear Protocol & Connections (`M1b+`)** | `#[protocol]`, `ChannelDirection`, `ClientConfig` / `ServerConfig`, `InputSystemSet::BufferInputs` | `app.component::<T>().replicate().predict().add_linear_interpolation()`, `app.register_message::<M>().add_direction(...)`, `app.add_channel::<C>(...).add_direction(...)`; `FixedPreUpdate` in `InputSystems::WriteClientInputs`; entity-based `(Client, ReplicationReceiver, ..., NetcodeClient, UdpIo)` + `Connect` and `(Endpoint, ServerUdpIo, NetcodeServer)` + `Start` |
+
+---
+
+## 5. Verification & Dependency-Audit Commands
+
+### Linux System Dependencies (for `kubi_client` `render` feature)
+```bash
+pkg-config --exists libudev wayland-client xkbcommon x11 xcursor xi xrandr || \
+  sudo apt-get update && sudo apt-get install -y pkg-config libudev-dev libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev lld
+```
+
+### Standard Workspace Verification Gate
+```bash
+cargo check --workspace --all-targets
+cargo test --workspace
+cargo test -p kubi_client --no-default-features
+cargo clippy --workspace --all-targets -- -D warnings
+cargo build --workspace
+```
+
+### Crate-Boundary Isolation Audits
+```bash
+! cargo tree -p kubi_core | grep -E "bevy_render|bevy_winit|bevy_pbr|bevy_audio|bevy_ui|kubi_server|kubi_client|avian3d|redb"
+! cargo tree -p kubi_server | grep -E "bevy_render|bevy_winit|bevy_pbr|bevy_audio|bevy_ui|kubi_client"
+! cargo tree -p kubi_client | grep -E "kubi_server|avian3d|redb"
+! cargo tree -p kubi_client --no-default-features | grep -E "bevy_render|bevy_winit|bevy_pbr"
+```
