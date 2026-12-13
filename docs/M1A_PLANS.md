@@ -1,6 +1,6 @@
 # Milestone M1a — Agent Execution Plans (Visual Voxel Sandbox Kernel)
 
-> **Source Blueprint:** [docs/ARCHITECTURE.md](ARCHITECTURE.md) (Milestone `M1a` — Zero Networking) · **Agent Guardrails:** [AGENT.md](../AGENT.md)  
+> **Source Blueprint:** [docs/ARCHITECTURE.md](ARCHITECTURE.md) (Milestone `M1a` — Zero Networking) · **Agent Guardrails:** [AGENTS.md](../AGENTS.md)  
 > **Target Tech Stack:** Rust (Edition 2024, `1.100+`, MSRV `1.97`) · Bevy `0.20.1` · `fastnoise-lite` `1.1` · `serde` `1.0` · `ron` `0.12` · `postcard` `1.2` · `lz4_flex` `0.14`  
 > **Intended Executor:** Step-by-step autonomous coding agent. Read **Section 0** completely before starting **Plan 01**.
 
@@ -48,6 +48,7 @@ Do **not** rely on memory from Bevy `0.14–0.18` or older crates. Use **only** 
 | **Mouse Motion / Scroll / Exit** | `EventReader<MouseMotion>` or `EventWriter<AppExit>` | Resources `Res<AccumulatedMouseMotion>` and `Res<AccumulatedMouseScroll>` (`use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};`), and `MessageWriter<AppExit>` / `MessageReader<T>` |
 | **Spawning 3D Meshes** | `PbrBundle { mesh, material, transform, .. }` | `(Mesh3d(mesh_handle), MeshMaterial3d(mat_handle), Transform::from_translation(origin))` |
 | **Mesh & Task Imports** | `bevy::render::mesh::*` or `futures_lite::future::poll_once` | `use bevy::{asset::RenderAssetUsages, mesh::{Indices, Mesh, PrimitiveTopology}};` and `use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};` |
+| **RON Fixed-Size Array Fields** | `albedo: [0.0, 0.0, 0.0, 0.0]` (serde's `deserialize_tuple` requires `(` in ron `0.12.3`; fails with `ExpectedStructLike`) | `albedo: (0.0, 0.0, 0.0, 0.0)` RON tuple syntax for `[f32; N]` fields |
 
 ### 0.4 Milestone M1a Plan Dependency Roadmap (`Plan 01` – `Plan 07`)
 
