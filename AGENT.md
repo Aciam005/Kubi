@@ -9,6 +9,22 @@
 
 ---
 
+## 0. Milestone M1a Progress Ledger (update after every completed plan)
+
+| Plan | Status |
+| --- | --- |
+| **01** — Workspace Scaffold, Fast Cargo Profiles & Headless Crate Boundaries | ✅ **Complete (2026-12-13)** — all gates green: `cargo check --workspace --all-targets`, `cargo test --workspace`, `cargo test -p kubi_client --no-default-features`, `cargo run -p kubi_server -- --once`, and all `4` `cargo tree` isolation audits. Host: Windows (`win32`), rustc `1.100.1`; Linux system-dep step (Plan 01 Step 1.1) not applicable. |
+| **02** — Coordinate System & Data-Driven Material Registry | ⏳ Next |
+| **03** — Palette Chunks, Versioned LZ4 Codec & Noise Worldgen | Pending |
+| **04** — `34³` 2-Pass Greedy Mesher | Pending |
+| **05** — Voxel DDA Raycast & 3-Phase Swept-AABB Character Physics | Pending |
+| **06** — Headless `ClientVoxelWorld` & Async Chunk Renderer | Pending |
+| **07** — Single-Process Playable Sandbox Preview, Controls & HUD | Pending |
+
+**Expected transient warnings:** `kubi_core` emits unused-dependency warnings for `bevy_math`, `fastnoise-lite`, `lz4_flex`, `postcard`, and `ron`. These are intentional scaffold dependencies consumed by Plans 02–03 — do **not** delete them from `crates/kubi_core/Cargo.toml`. They must disappear naturally once Plans 02–03 land, before the Plan 07 `clippy -D warnings` gate.
+
+---
+
 ## 1. Agent Operating Workflow (Mandatory)
 
 1. **Read before editing:** Read the relevant section of `docs/ARCHITECTURE.md` and the active milestone plan file (e.g. `docs/M1A_PLANS.md`) before writing code.

@@ -1,0 +1,34 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/kubi_core",
+    "crates/kubi_server",
+    "crates/kubi_client",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+license = "MIT"
+
+[workspace.dependencies]
+bevy = { version = "0.20", default-features = false }
+bevy_app = "0.20"
+bevy_ecs = "0.20"
+bevy_math = { version = "0.20", features = ["serialize"] }
+bevy_reflect = "0.20"
+fastnoise-lite = "1.1"
+lz4_flex = "0.14"
+postcard = { version = "1.2", default-features = false, features = ["use-std"] }
+ron = "0.12"
+serde = { version = "1.0", features = ["derive"] }
+
+# Mandatory day-one optimization profile:
+# Keeps incremental workspace edits fast (~3s) while running noise worldgen,
+# greedy meshing, and Bevy ECS at full optimization (60-120+ FPS).
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3

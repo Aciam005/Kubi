@@ -1,0 +1,19 @@
+[package]
+name = "kubi_client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+default = ["render"]
+render = ["bevy/3d", "bevy/ui"]
+
+[[bin]]
+name = "kubi"
+path = "src/main.rs"
+required-features = ["render"]
+
+[dependencies]
+kubi_core = { path = "../kubi_core" }
+bevy = { workspace = true, features = ["std", "async_executor", "multi_threaded", "bevy_log", "bevy_state"] }

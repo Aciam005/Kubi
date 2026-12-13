@@ -1,0 +1,14 @@
+[package]
+name = "kubi_server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "kubi_server"
+path = "src/main.rs"
+
+[dependencies]
+kubi_core = { path = "../kubi_core" }
+bevy = { workspace = true, features = ["std", "async_executor", "multi_threaded", "bevy_log", "bevy_state"] }
