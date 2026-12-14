@@ -1,3 +1,4 @@
+pub mod sandbox;
 pub mod world;
 
 use std::sync::Arc;
@@ -38,8 +39,16 @@ pub struct KubiClientRenderPlugin;
 #[cfg(feature = "render")]
 impl Plugin for KubiClientRenderPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<render::mesh_tasks::ChunkRenderState>()
-            .add_systems(Startup, render::materials::init_voxel_materials)
+        app.add_plugins(bevy::diagnostic::FrameTimeDiagnosticsPlugin::default())
+            .init_resource::<render::mesh_tasks::ChunkRenderState>()
+            .add_systems(
+                Startup,
+                (
+                    render::materials::init_voxel_materials,
+                    render::scene::setup_scene,
+                    render::hud::setup_hud,
+                ),
+            )
             .add_systems(
                 Update,
                 (
@@ -47,6 +56,10 @@ impl Plugin for KubiClientRenderPlugin {
                     render::mesh_tasks::collect_chunk_mesh_tasks,
                 )
                     .chain(),
+            )
+            .add_systems(
+                Update,
+                (render::hud::update_hud_text, render::scene::draw_target_gizmo),
             );
     }
 }

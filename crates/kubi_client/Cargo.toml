@@ -7,7 +7,8 @@ license.workspace = true
 
 [features]
 default = ["render"]
-render = ["bevy/3d", "bevy/ui"]
+# `default_font` embeds the HUD font; without it `Text` renders nothing.
+render = ["bevy/3d", "bevy/ui", "bevy/default_font"]
 
 [[bin]]
 name = "kubi"
@@ -16,4 +17,6 @@ required-features = ["render"]
 
 [dependencies]
 kubi_core = { path = "../kubi_core" }
-bevy = { workspace = true, features = ["std", "async_executor", "multi_threaded", "bevy_log", "bevy_state"] }
+# `keyboard`/`mouse` enable the headless `bevy::input` module types used by
+# the sandbox controls (`ButtonInput<KeyCode>`, mouse buttons, scroll).
+bevy = { workspace = true, features = ["std", "async_executor", "multi_threaded", "bevy_log", "bevy_state", "keyboard", "mouse"] }

@@ -82,6 +82,26 @@ impl ClientVoxelWorld {
         self.chunks.contains_key(&coord)
     }
 
+    /// Number of loaded chunks (HUD readout and sandbox tests).
+    pub fn chunk_count(&self) -> usize {
+        self.chunks.len()
+    }
+
+    /// Number of chunks queued for a (re)mesh (HUD readout).
+    pub fn dirty_count(&self) -> usize {
+        self.dirty_mesh_chunks.len()
+    }
+
+    /// Whether `coord` is currently queued for a remesh.
+    pub fn is_chunk_dirty(&self, coord: ChunkCoord) -> bool {
+        self.dirty_mesh_chunks.contains(&coord)
+    }
+
+    /// The `modified` tombstone flag of a loaded chunk, if present.
+    pub fn chunk_is_modified(&self, coord: ChunkCoord) -> Option<bool> {
+        self.chunks.get(&coord).map(|data| data.modified)
+    }
+
     /// Current mesh generation of `coord` (`0` for never-dirtied chunks).
     pub fn generation(&self, coord: ChunkCoord) -> u64 {
         self.generations.get(&coord).copied().unwrap_or(0)
