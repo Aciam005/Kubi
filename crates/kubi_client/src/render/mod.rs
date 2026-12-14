@@ -1,4 +1,6 @@
-//! Render-gated chunk renderer: stock M1a materials and async mesh tasks.
+//! Render-gated chunk renderer, sunlit scene, and HUD.
 
+pub mod hud;
 pub mod materials;
 pub mod mesh_tasks;
+pub mod scene;
